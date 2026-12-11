@@ -115,13 +115,36 @@ export default function MyBookings({onBookRoom}) {
     setRoomChangeNotice('');
   };
 
-  const handleRoomChangePreview = (event) => {
+  const saveRoomChange = async (event, id) => {
     event.preventDefault();
     if (!selectedRoomId) {
       setRoomChangeNotice('Vui lòng chọn phòng mới.');
       return;
     }
-    setRoomChangeNotice('Giao diện đổi phòng đã sẵn sàng (chưa lưu dữ liệu ở bước này).');
+    setSavingId(id);
+    setRoomChangeNotice('');
+    try {
+      const response = await fetch(`/api/bookings/${id}/change-room`, {
+        method: 'PATCH',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({roomId: Number(selectedRoomId)}),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || 'Không thể đổi phòng');
+      }
+      setBookings((prev) =>
+        prev
+          .map((item) => (item.id === id ? result.booking : item))
+          .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)),
+      );
+      setChangingRoomId(null);
+      setSelectedRoomId('');
+    } catch (err) {
+      setRoomChangeNotice(err.message);
+    } finally {
+      setSavingId(null);
+    }
   };
 
   const saveTimeChange = async (event, id) => {
@@ -282,7 +305,7 @@ export default function MyBookings({onBookRoom}) {
                   </form>
                 )}
                 {isChangingRoom && (
-                  <form className="booking-edit-form" onSubmit={handleRoomChangePreview}>
+                  <form className="booking-edit-form" onSubmit={(event) => saveRoomChange(event, booking.id)}>
                     <div className="booking-edit-fields">
                       <label>
                         Chọn phòng mới (giữ nguyên {booking.startTime}–{booking.endTime})
@@ -305,12 +328,13 @@ export default function MyBookings({onBookRoom}) {
                     </div>
                     {roomChangeNotice && <p className="booking-edit-error">{roomChangeNotice}</p>}
                     <div className="booking-edit-actions">
-                      <button type="submit" className="btn-primary">
+                      <button type="submit" className="btn-primary" disabled={savingId === booking.id}>
                         Xác nhận đổi phòng
                       </button>
                       <button
                         type="button"
                         className="btn-secondary"
+                        disabled={savingId === booking.id}
                         onClick={cancelChangingRoom}
                       >
                         Đóng
